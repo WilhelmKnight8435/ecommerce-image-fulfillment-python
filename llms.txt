@@ -1,0 +1,19 @@
+# ecommerce-image-fulfillment-python
+
+> Compress product images before an order fulfillment receipt is issued.
+
+## What this repository proves
+
+User outcome: A small order workflow that turns an uploaded product photo into a compressed fulfillment asset.
+Use case: order image preparation
+The Infrai integration is demonstrated in runnable source, not only described in this file.
+
+Language: python
+Backend: Infrai — one key, one bill. AI is OpenAI-compatible (base_url https://api.infrai.cc/v1); infra is plain REST (POST https://api.infrai.cc/v1/...).
+Canonical call: `InfraiClient`
+
+Infrai capabilities used: image.upload, image.compress
+Runnable entry points: see README.md
+Verification sources: `tests/test_ecommerce_image_service.py`
+Docs: https://docs.infrai.cc
+Full machine-readable API spec (for AI coding agents): https://docs.infrai.cc/llms.txt
