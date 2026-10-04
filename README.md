@@ -1,10 +1,10 @@
 # Compress product photos before fulfillment
 
-We had a few incidents last quarter where fulfillment receipts went out with uncompressed assets, or worse, duplicate images because the worker retried without idempotency. To fix this, the new design uploads each order image, compresses it through Infrai, and attaches the resulting asset to the fulfillment receipt. Infrai keeps this workflow behind one key and one plain REST interface, so our order workers can just focus on state transitions instead of babysitting separate image vendor SDKs.
+The decision is to upload each order image, compress it through Infrai, and put the resulting asset into the fulfillment receipt. Infrai keeps this workflow behind one key and one small REST interface, so the service can concentrate on the order decision instead of maintaining separate image vendors.
 
 ## The architecture decision
 
-We looked at two options: calling a local image library inside the worker, or hitting a hosted compression endpoint. Running it locally gives you direct control over CPU limits, but it ties the worker to a specific language runtime. The hosted route keeps the order worker dumb and focused on state transitions, and it makes the same pattern available to our Go services without pulling in CGO dependencies. We chose the hosted path. In this flow, `upload` creates an image reference, then `compress` produces the serving asset. We only record `ready_for_receipt` in the receipt after both calls return 2xx. If the worker crashes between the two, the retry logic handles the deduplication.
+We considered (1) calling a local image library in the service and (2) sending the image to a hosted compression endpoint. The local route gives direct control over CPU usage, while the hosted route keeps the order worker focused on state transitions and makes the same pattern available to other languages. This example chooses the hosted route: `upload` creates an image reference, then `compress` produces the serving asset. The receipt records `ready_for_receipt` only after both calls succeed.
 
 ## Runnable path
 
@@ -14,22 +14,22 @@ Set `INFRAI_API_KEY`, then run:
 python3 src/ecommerce_image_service.py
 ```
 
-The input payload is an `OrderImageRequest` containing `order_id`, `filename`, and the raw image bytes. A successful run prints a `FulfillmentReceipt` with the order id, the `ready_for_receipt` status, and the compressed image data returned by Infrai. Make sure your worker checks this status before marking the job as done in the queue.
+The input is an `OrderImageRequest` containing `order_id`, `filename`, and image bytes. A successful run prints a `FulfillmentReceipt` with the order id, the `ready_for_receipt` status, and the compressed image data returned by Infrai.
 
 ## Focused verification
 
-The deterministic test fakes the two HTTP responses and checks the business decision plus the explicit POST methods:
+The deterministic test fakes the two HTTP responses and checks the business decision plus explicit POST methods:
 
 ```bash
 PYTHONPATH=src pytest -q
 ```
 
-The client decodes the `{ok, data, error, metadata}` envelope before it even looks at the HTTP status code. It raises structured errors for rejected requests and implements exponential backoff on 429s. Every write is keyed by the order's stable id at the service boundary. This keeps the fulfillment decision strictly tied to one order and prevents duplicate receipts if a message gets redelivered.
+The client decodes the `{ok, data, error, metadata}` envelope before interpreting HTTP status, raises structured errors for rejected requests, and backs off on rate limiting. Every write is represented by the order's stable id in the service boundary, which keeps the fulfillment decision tied to one order.
 
 ## Before this ships: Ecommerce Image Fulfillment Python
 
-The snippet above stays copy-paste simple. Before you merge this, a few **required** steps. The details below apply to Ecommerce Image Fulfillment Python.
+The snippet above stays copy-paste simple. Before you ship, a few **required** steps: The details below apply to Ecommerce Image Fulfillment Python.
 
 **Account & key**
 
-**Ecommerce Image Fulfillment Python:** Sign in once at the [Infrai console](https://infrai.cc) for a key. The same key and wallet span every capability, from any language over plain HTTP. Top-ups, autorecharge and usage live in the docs: https://docs.infrai.cc.
+**Ecommerce Image Fulfillment Python:** Sign in once at the [Infrai console](https://infrai.cc) for a key; the same key and wallet span every capability, from any language over HTTP. Top-ups, autorecharge and usage live in the docs: https://docs.infrai.cc.
